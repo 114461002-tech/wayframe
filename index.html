@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wayfare Planner</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: #d9dce1;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+    color: #111318;
+  }
+  :root { --lime: #d6f26a; --lime-soft: #f3fbd6; --ink: #111318; --muted: #5b616b; --line: #e3e6ea; --bg: #eef0f3; }
+  .app {
+    max-width: 430px; height: 100%; margin: 0 auto; background: var(--bg);
+    display: flex; flex-direction: column; position: relative; overflow: hidden;
+  }
+  main { flex: 1; overflow-y: auto; padding: 28px 18px 120px; }
+  h1 { margin: 0 0 6px; font-size: 34px; font-weight: 500; letter-spacing: -0.5px; line-height: 1.2; }
+  .hl { background: var(--lime); border-radius: 8px; padding: 0 6px; }
+  .sub { margin: 0 0 18px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  h2 { margin: 26px 0 12px; font-size: 18px; font-weight: 600; }
+  .head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .shadow { box-shadow: 0 6px 20px rgba(17, 19, 24, 0.06); }
+
+  /* 行程 */
+  .date-pill {
+    display: inline-flex; align-items: center; gap: 10px; background: #fff; border-radius: 999px;
+    padding: 6px 6px 6px 16px; margin-bottom: 18px; box-shadow: 0 6px 20px rgba(17, 19, 24, 0.06);
+  }
+  .date-pill label { font-size: 14px; font-weight: 600; }
+  .date-pill input { border: none; background: var(--bg); border-radius: 999px; min-height: 40px; padding: 0 12px; font: inherit; font-size: 15px; color: var(--ink); }
+  .days { display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding: 2px 2px 12px; }
+  .day {
+    flex: 0 0 138px; background: #fff; border-radius: 24px; box-shadow: 0 6px 20px rgba(17, 19, 24, 0.06);
+    padding: 14px 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .day-head { padding: 0 4px 2px; }
+  .day-title { font-weight: 700; font-size: 16px; }
+  .day-date { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .day-date.set { color: var(--ink); font-weight: 600; }
+  .spot {
+    font: inherit; text-align: left; width: 100%; cursor: pointer; color: inherit;
+    background: var(--bg); border: 1.5px solid transparent; border-radius: 16px; padding: 10px;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .spot:hover { border-color: #c4c9d1; }
+  .spot-time { align-self: flex-start; font-size: 12px; font-weight: 700; background: var(--lime); border-radius: 999px; padding: 2px 8px; }
+  .spot-time.none { background: #fff; color: var(--muted); font-weight: 400; }
+  .spot-name { font-size: 14px; font-weight: 600; word-break: break-all; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .empty-day { font-size: 13px; color: var(--muted); padding: 6px 4px; }
+  .round-btn {
+    width: 44px; height: 44px; border-radius: 22px; border: none; background: var(--ink);
+    color: #fff; font-size: 22px; line-height: 1; cursor: pointer; align-self: center; flex: 0 0 auto;
+  }
+  .round-btn.primary { background: var(--lime); color: var(--ink); width: 52px; height: 52px; border-radius: 26px; font-size: 26px; box-shadow: 0 6px 20px rgba(17, 19, 24, 0.10); }
+
+  /* 表單 */
+  .card { background: #fff; border-radius: 24px; padding: 18px; box-shadow: 0 6px 20px rgba(17, 19, 24, 0.06); }
+  .row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  label, legend, .label { font-size: 14px; font-weight: 600; }
+  input[type=text], input[type=number], input[type=time], select {
+    font: inherit; font-size: 16px; padding: 10px 14px; border: 1.5px solid transparent; border-radius: 14px;
+    background: var(--bg); color: var(--ink); min-height: 46px; width: 100%;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--ink); }
+  fieldset { border: none; padding: 0; margin: 0 0 14px; }
+  .checks { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .checks label {
+    font-weight: 500; display: flex; align-items: center; gap: 6px; min-height: 40px;
+    padding: 0 14px; border-radius: 999px; background: var(--bg); cursor: pointer; font-size: 14px; border: 1.5px solid transparent;
+  }
+  .checks input { accent-color: var(--ink); }
+  .checks label:has(input:checked) { background: var(--ink); color: #fff; }
+  .inline { display: flex; gap: 8px; }
+  .inline input { flex: 1; min-width: 0; }
+  .btn {
+    font: inherit; font-size: 15px; min-height: 46px; padding: 0 20px; border-radius: 999px; cursor: pointer;
+    border: none; background: var(--lime); color: var(--ink); font-weight: 700; flex: 0 0 auto;
+  }
+  .btn.dark { background: var(--ink); color: #fff; }
+  .btn.secondary { background: var(--bg); color: var(--ink); }
+
+  /* 記帳 */
+  .example { background: var(--lime-soft); }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; color: var(--ink); background: var(--lime); border-radius: 999px; padding: 3px 10px; margin-bottom: 8px; }
+  .detail p { margin: 4px 0; font-size: 14px; line-height: 1.5; }
+  .detail .formula { font-weight: 700; }
+  .detail .owe { color: #9a3412; font-weight: 600; }
+  .detail .muted { color: var(--muted); font-size: 13px; }
+  .table-wrap { overflow-x: auto; background: #fff; border-radius: 20px; box-shadow: 0 6px 20px rgba(17, 19, 24, 0.06); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 10px 12px; text-align: left; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .entries { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+
+  /* 會員 */
+  .members { display: flex; flex-direction: column; gap: 10px; }
+  .member { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+  .avatar {
+    width: 46px; height: 46px; border-radius: 23px; background: var(--lime); color: var(--ink);
+    display: flex; align-items: center; justify-content: center; font-weight: 700; flex: 0 0 auto;
+  }
+  .member-info { flex: 1; min-width: 0; }
+  .member-name { font-weight: 700; font-size: 15px; }
+  .member-nums { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .balance { font-size: 13px; font-weight: 700; white-space: nowrap; border-radius: 999px; padding: 4px 10px; }
+  .balance.get { background: #dff3ec; color: #0b5c4f; }
+  .balance.pay { background: #fde9df; color: #8a2e0c; }
+  .balance.even { background: var(--bg); color: var(--muted); font-weight: 500; }
+
+  /* 相簿 */
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .photo { position: relative; aspect-ratio: 1 / 1; border-radius: 18px; overflow: hidden; background: #dfe3e8; }
+  .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo .remove {
+    position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 16px; border: none;
+    background: rgba(255, 255, 255, 0.9); color: var(--ink); font-size: 18px; line-height: 1; cursor: pointer;
+  }
+  .placeholder { font-size: 15px; color: var(--muted); }
+
+  /* 底部分頁：浮動深色膠囊 */
+  nav {
+    position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+    display: flex; gap: 6px; padding: 6px; background: var(--ink); border-radius: 999px;
+    box-shadow: 0 10px 30px rgba(17, 19, 24, 0.25); z-index: 5;
+  }
+  nav button {
+    height: 48px; min-width: 48px; border: none; border-radius: 999px; background: #262a31; color: #fff; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 14px; font-weight: 600; padding: 0 12px; white-space: nowrap;
+  }
+  nav button span { display: none; }
+  nav button[aria-selected=true] { background: var(--lime); color: var(--ink); padding: 0 16px; }
+  nav button[aria-selected=true] span { display: inline; }
+  nav svg { width: 22px; height: 22px; }
+
+  /* 提示視窗 */
+  .overlay {
+    position: absolute; inset: 0; background: rgba(17, 19, 24, 0.45);
+    display: flex; align-items: flex-end; justify-content: center; padding: 12px; z-index: 10;
+  }
+  .overlay[hidden] { display: none; }
+  .dialog { background: #fff; border-radius: 28px; padding: 22px; width: 100%; max-height: 90%; overflow-y: auto; }
+  .dialog h3 { margin: 0 0 14px; font-size: 19px; font-weight: 700; }
+  .dialog .msg { margin: 0 0 4px; font-size: 15px; line-height: 1.5; }
+  .error { color: #b91c1c; font-size: 14px; margin: 4px 0 0; }
+  .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .sr { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <main>
+    <!-- 行程 -->
+    <section id="tab-schedule">
+      <h1><span class="hl">台南</span>兩日遊</h1>
+      <p class="sub">點每一天下方的「＋」新增景點，點景點可以編輯，點右側的「＋」新增一天。</p>
+      <div class="date-pill">
+        <label for="start-date">出發日期</label>
+        <input type="date" id="start-date">
+      </div>
+      <div class="days" id="days"></div>
+    </section>
+
+    <!-- 記帳 -->
+    <section id="tab-ledger" hidden>
+      <h1><span class="hl">記帳</span></h1>
+      <p class="sub" id="ledger-sub"></p>
+
+      <div class="card example detail">
+        <span class="tag">範例</span>
+        <div id="example-detail"></div>
+      </div>
+
+      <h2>新增一筆花費</h2>
+      <form id="expense-form" class="card" novalidate>
+        <div class="row">
+          <label for="f-item">項目</label>
+          <input type="text" id="f-item" placeholder="例如：餐費">
+        </div>
+        <div class="row">
+          <label for="f-amount">金額（NT$）</label>
+          <input type="number" id="f-amount" inputmode="numeric" min="1" step="1">
+        </div>
+        <div class="row">
+          <label for="f-payer">墊付者</label>
+          <select id="f-payer"></select>
+        </div>
+        <fieldset>
+          <legend>分攤者（平分）</legend>
+          <div class="checks" id="f-sharers"></div>
+        </fieldset>
+        <button type="submit" class="btn dark">記下這筆</button>
+      </form>
+
+      <h2>明細</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>項目</th><th>墊付者</th><th class="num">金額</th><th>分攤者</th></tr>
+          </thead>
+          <tbody id="entry-rows"></tbody>
+        </table>
+      </div>
+      <div class="entries" id="entry-details"></div>
+    </section>
+
+    <!-- 會員 -->
+    <section id="tab-member" hidden>
+      <h1><span class="hl">會員</span></h1>
+      <p class="sub" id="member-sub"></p>
+      <h2>旅伴與結算</h2>
+      <div class="members" id="members"></div>
+      <h2>新增旅伴</h2>
+      <form id="member-form" class="card inline" novalidate>
+        <label for="m-name" class="sr">旅伴名字</label>
+        <input type="text" id="m-name" placeholder="旅伴名字">
+        <button type="submit" class="btn">新增</button>
+      </form>
+    </section>
+
+    <!-- 相簿 -->
+    <section id="tab-album" hidden>
+      <div class="head-row">
+        <div>
+          <h1><span class="hl">相簿</span></h1>
+          <p class="sub" id="album-sub"></p>
+        </div>
+        <button type="button" class="round-btn primary" id="album-add" aria-label="上傳照片">＋</button>
+      </div>
+      <input type="file" id="album-file" accept="image/*" multiple hidden>
+      <div class="grid" id="album-grid"></div>
+      <p class="placeholder" id="album-empty">還沒有照片，點右上角的「＋」上傳。</p>
+    </section>
+  </main>
+
+  <nav role="tablist" aria-label="主選單">
+    <button role="tab" data-tab="schedule" aria-selected="true" aria-label="行程">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>行程</span>
+    </button>
+    <button role="tab" data-tab="ledger" aria-selected="false" aria-label="記帳">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.5 6 4.3 0 1.3-1.3 2.2-3 2.2-1.4 0-2.6-.6-3.1-1.6M12 6v12"/></svg><span>記帳</span>
+    </button>
+    <button role="tab" data-tab="member" aria-selected="false" aria-label="會員">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg><span>會員</span>
+    </button>
+    <button role="tab" data-tab="album" aria-selected="false" aria-label="相簿">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8 8.5"/></svg><span>相簿</span>
+    </button>
+  </nav>
+
+  <!-- 提示視窗 -->
+  <div class="overlay" id="overlay" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+      <h3 id="dlg-title"></h3>
+      <div id="dlg-body"></div>
+      <div class="actions">
+        <button type="button" class="btn secondary" id="dlg-cancel">取消</button>
+        <button type="button" class="btn" id="dlg-ok">確定</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== 範例資料（來自 範例資料.csv）=====
+const tripName = '台南兩日遊';
+const travelers = ['小林', '小陳', '小周'];
+const days = [
+  { spots: [{ name: '安平古堡', time: '', tags: [] }] },
+  { spots: [{ name: '赤崁樓', time: '', tags: [] }] }
+];
+const example = { item: '餐費', payer: '小林', amount: 600, sharers: ['小林', '小陳'] };
+
+// 分類標籤（可在新增或編輯景點時加入新的）
+const tagOptions = ['美食', '景點', '住宿', '交通'];
+
+// 這次打開頁面時輸入的資料（重新整理後會清空）
+const entries = [];
+const photos = [];
+
+// ===== 共用 =====
+const $ = (id) => document.getElementById(id);
+const money = (n) => 'NT$' + n.toLocaleString('en-US');
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ===== 提示視窗 =====
+let dlgOk = null;
+function openDialog({ title, body = '', okText = '確定', cancelText = '取消', showCancel = true, onOk, focus }) {
+  $('dlg-title').textContent = title;
+  $('dlg-body').innerHTML = body;
+  $('dlg-ok').textContent = okText;
+  $('dlg-cancel').textContent = cancelText;
+  $('dlg-cancel').hidden = !showCancel;
+  dlgOk = onOk || closeDialog;
+  $('overlay').hidden = false;
+  (focus ? $(focus) : $('dlg-ok')).focus();
+}
+function closeDialog() { $('overlay').hidden = true; dlgOk = null; }
+function alertDialog(title, message) {
+  openDialog({ title, body: '<p class="msg">' + esc(message) + '</p>', okText: '知道了', showCancel: false });
+}
+$('dlg-cancel').addEventListener('click', closeDialog);
+$('dlg-ok').addEventListener('click', () => dlgOk && dlgOk());
+$('dlg-body').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id !== 'sp-newtag' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') {
+    e.preventDefault(); dlgOk && dlgOk();
+  }
+});
+
+// ===== 故事 1：行程 =====
+function renderDays() {
+  const box = $('days');
+  box.innerHTML = '';
+  days.forEach((d, i) => {
+    const col = document.createElement('div');
+    col.className = 'day';
+    const date = dayDate(i);
+    col.innerHTML = '<div class="day-head"><div class="day-title">Day ' + (i + 1) + '</div>' +
+      '<div class="day-date' + (date ? ' set' : '') + '">' + (date || '未定日期') + '</div></div>';
+    if (!d.spots.length) col.insertAdjacentHTML('beforeend', '<div class="empty-day">還沒有景點</div>');
+    d.spots.forEach((s, j) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'spot';
+      card.setAttribute('aria-label', '編輯 Day ' + (i + 1) + ' 的「' + s.name + '」');
+      card.innerHTML =
+        (s.time ? '<span class="spot-time">' + esc(s.time) + '</span>' : '<span class="spot-time none">未定時間</span>') +
+        '<span class="spot-name">' + esc(s.name) + '</span>' +
+        (s.tags.length ? '<span class="chips">' + s.tags.map((t) => '<span class="chip">' + esc(t) + '</span>').join('') + '</span>' : '');
+      card.addEventListener('click', () => spotDialog(i, j));
+      col.appendChild(card);
+    });
+    const add = document.createElement('button');
+    add.className = 'round-btn';
+    add.textContent = '＋';
+    add.setAttribute('aria-label', '在 Day ' + (i + 1) + ' 新增景點');
+    add.addEventListener('click', () => spotDialog(i, null));
+    col.appendChild(add);
+    box.appendChild(col);
+  });
+  const addDay = document.createElement('button');
+  addDay.className = 'round-btn primary';
+  addDay.textContent = '＋';
+  addDay.setAttribute('aria-label', '新增一天');
+  addDay.addEventListener('click', () => {
+    days.push({ spots: [] });
+    renderDays();
+    box.scrollLeft = box.scrollWidth;
+  });
+  box.appendChild(addDay);
+}
+
+function tagChecksHTML(selected) {
+  return tagOptions.map((t) =>
+    '<label><input type="checkbox" value="' + esc(t) + '"' + (selected.includes(t) ? ' checked' : '') + '> ' + esc(t) + '</label>').join('');
+}
+function checkedTags() {
+  return [...$('sp-tags').querySelectorAll('input:checked')].map((c) => c.value);
+}
+
+// 日期：依出發日期推算每一天
+let startDate = '';
+const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+function dayDate(i) {
+  if (!startDate) return '';
+  const [y, m, d] = startDate.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + i);
+  return dt.getFullYear() + '/' + (dt.getMonth() + 1) + '/' + dt.getDate() + '（' + weekdays[dt.getDay()] + '）';
+}
+$('start-date').addEventListener('change', (e) => { startDate = e.target.value; renderDays(); });
+
+// 新增（j 為 null）或編輯景點
+function spotDialog(i, j) {
+  const dayLabel = 'Day ' + (i + 1) + (dayDate(i) ? ' ' + dayDate(i) : '');
+  const editing = j !== null;
+  const cur = editing ? days[i].spots[j] : { name: '', time: '', tags: [] };
+  const body =
+    '<div class="row"><label for="sp-name">景點名稱</label><input type="text" id="sp-name" value="' + esc(cur.name) + '"></div>' +
+    '<div class="row"><label for="sp-time">時間</label><input type="time" id="sp-time" value="' + esc(cur.time) + '"></div>' +
+    '<fieldset><legend>分類</legend><div class="checks" id="sp-tags">' + tagChecksHTML(cur.tags) + '</div></fieldset>' +
+    '<div class="row"><label for="sp-newtag">新增分類標籤</label>' +
+    '<div class="inline"><input type="text" id="sp-newtag" placeholder="例如：購物"><button type="button" class="btn secondary" id="sp-addtag">加入</button></div></div>' +
+    '<p class="error" id="sp-error" hidden></p>';
+
+  openDialog({
+    title: editing ? '編輯 ' + dayLabel + ' 的景點' : '新增景點到 ' + dayLabel,
+    body,
+    okText: editing ? '儲存' : '新增',
+    focus: 'sp-name',
+    onOk: () => {
+      const name = $('sp-name').value.trim();
+      const spot = { name, time: $('sp-time').value, tags: checkedTags() };
+      if (!name) return showError('請輸入景點名稱');
+      const dup = days[i].spots.some((s, k) => s.name === name && k !== j);
+      const save = () => {
+        if (editing) days[i].spots[j] = spot; else days[i].spots.push(spot);
+        renderDays();
+        closeDialog();
+      };
+      if (dup) {
+        openDialog({
+          title: '這個景點已經在 ' + dayLabel,
+          body: '<p class="msg">' + esc(dayLabel) + ' 已經有「' + esc(name) + '」了，確定要再加一次嗎？</p>',
+          okText: '仍要加入',
+          onOk: save
+        });
+        return;
+      }
+      save();
+    }
+  });
+
+  function showError(msg) {
+    $('sp-error').textContent = msg;
+    $('sp-error').hidden = false;
+  }
+  const addTag = () => {
+    const t = $('sp-newtag').value.trim();
+    if (!t) return showError('請輸入標籤名稱');
+    const keep = checkedTags();
+    if (!tagOptions.includes(t)) tagOptions.push(t);
+    if (!keep.includes(t)) keep.push(t);
+    $('sp-tags').innerHTML = tagChecksHTML(keep);
+    $('sp-newtag').value = '';
+    $('sp-error').hidden = true;
+  };
+  $('sp-addtag').addEventListener('click', addTag);
+  $('sp-newtag').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } });
+}
+
+// ===== 故事 2：記帳 =====
+// 平分；無法整除時，餘數由墊付者負擔
+function split(e) {
+  const n = e.sharers.length;
+  const base = Math.floor(e.amount / n);
+  const remainder = e.amount - base * n;
+  const shares = {};
+  e.sharers.forEach((p) => { shares[p] = base; });
+  if (remainder > 0) shares[e.payer] = (shares[e.payer] || 0) + remainder;
+  return { n, base, remainder, shares };
+}
+
+function detailHTML(e) {
+  const s = split(e);
+  let h = '<p><strong>' + esc(e.item) + '</strong>：' + esc(e.payer) + ' 墊付 ' + money(e.amount) + '</p>';
+  h += '<p class="formula">' + money(e.amount) + ' ÷ ' + s.n + ' 人 = 每人 ' + money(s.base) +
+    (s.remainder ? '，餘 ' + money(s.remainder) + ' 由墊付者 ' + esc(e.payer) + ' 負擔' : '') + '</p>';
+  e.sharers.forEach((p) => {
+    h += '<p>' + esc(p) + ' 分攤 ' + money(s.shares[p]) + '</p>';
+  });
+  if (!e.sharers.includes(e.payer)) {
+    h += '<p>' + esc(e.payer) + ' 分攤 ' + money(s.shares[e.payer] || 0) + (s.remainder ? '（餘數）' : '') + '</p>';
+  }
+  e.sharers.filter((p) => p !== e.payer).forEach((p) => {
+    h += '<p class="owe">' + esc(p) + ' 應還 ' + esc(e.payer) + ' ' + money(s.shares[p]) + '</p>';
+  });
+  const total = Object.values(s.shares).reduce((a, b) => a + b, 0);
+  h += '<p class="muted">分攤加總 ' + money(total) + '，等於金額 ' + money(e.amount) + '</p>';
+  return h;
+}
+
+function renderLedger() {
+  $('ledger-sub').textContent = tripName + ' · 旅伴：' + travelers.join('、');
+  $('example-detail').innerHTML = detailHTML(example);
+  const payer = $('f-payer').value;
+  const checked = [...$('f-sharers').querySelectorAll('input:checked')].map((c) => c.value);
+  $('f-payer').innerHTML = travelers.map((p) => '<option' + (p === payer ? ' selected' : '') + '>' + esc(p) + '</option>').join('');
+  $('f-sharers').innerHTML = travelers.map((p) =>
+    '<label><input type="checkbox" value="' + esc(p) + '"' + (checked.includes(p) ? ' checked' : '') + '> ' + esc(p) + '</label>').join('');
+  renderEntries();
+}
+
+function renderEntries() {
+  const rows = $('entry-rows');
+  if (!entries.length) {
+    rows.innerHTML = '<tr><td colspan="4" style="color:#4b5563">還沒有記錄。</td></tr>';
+  } else {
+    rows.innerHTML = entries.map((e) =>
+      '<tr><td>' + esc(e.item) + '</td><td>' + esc(e.payer) + '</td><td class="num">' + money(e.amount) +
+      '</td><td>' + e.sharers.map(esc).join('、') + '</td></tr>').join('');
+  }
+  $('entry-details').innerHTML = entries.map((e) => '<div class="card detail">' + detailHTML(e) + '</div>').join('');
+}
+
+$('expense-form').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const item = $('f-item').value.trim();
+  const raw = $('f-amount').value.trim();
+  const amount = Number(raw);
+  const payer = $('f-payer').value;
+  const sharers = [...$('f-sharers').querySelectorAll('input:checked')].map((c) => c.value);
+
+  if (!item) return alertDialog('還沒填項目', '請輸入這筆花費的項目，例如「餐費」。');
+  if (raw === '' || !(amount > 0)) return alertDialog('金額不正確', '請輸入大於 0 的金額。');
+  if (!Number.isInteger(amount)) return alertDialog('金額不正確', '金額請輸入整數。');
+  if (!sharers.length) return alertDialog('還沒選分攤者', '請至少選一位分攤者。');
+
+  entries.push({ item, amount, payer, sharers });
+  renderEntries();
+  renderMembers();
+  ev.target.reset();
+  $('entry-details').lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+
+// ===== 會員：旅伴與結算 =====
+function renderMembers() {
+  $('member-sub').textContent = tripName + ' · ' + travelers.length + ' 位旅伴';
+  $('members').innerHTML = travelers.map((p) => {
+    let paid = 0, share = 0;
+    entries.forEach((e) => {
+      if (e.payer === p) paid += e.amount;
+      share += split(e).shares[p] || 0;
+    });
+    const net = paid - share;
+    const bal = net > 0 ? '<span class="balance get">應收 ' + money(net) + '</span>'
+      : net < 0 ? '<span class="balance pay">應付 ' + money(-net) + '</span>'
+      : '<span class="balance even">已結清</span>';
+    return '<div class="card member"><div class="avatar" aria-hidden="true">' + esc(p.slice(-1)) + '</div>' +
+      '<div class="member-info"><div class="member-name">' + esc(p) + '</div>' +
+      '<div class="member-nums">墊付 ' + money(paid) + ' · 分攤 ' + money(share) + '</div></div>' + bal + '</div>';
+  }).join('');
+}
+
+$('member-form').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const name = $('m-name').value.trim();
+  if (!name) return alertDialog('還沒填名字', '請輸入旅伴的名字。');
+  if (travelers.includes(name)) return alertDialog('名字重複', '「' + name + '」已經是旅伴了。');
+  travelers.push(name);
+  $('m-name').value = '';
+  renderMembers();
+  renderLedger();
+});
+
+// ===== 相簿 =====
+function renderAlbum() {
+  $('album-sub').textContent = tripName + ' · ' + photos.length + ' 張照片';
+  $('album-empty').hidden = photos.length > 0;
+  $('album-grid').innerHTML = photos.map((ph, i) =>
+    '<div class="photo"><img src="' + ph.url + '" alt="' + esc(ph.name) + '">' +
+    '<button type="button" class="remove" data-i="' + i + '" aria-label="移除照片 ' + esc(ph.name) + '">×</button></div>').join('');
+}
+$('album-add').addEventListener('click', () => $('album-file').click());
+$('album-file').addEventListener('change', (ev) => {
+  [...ev.target.files].forEach((f) => {
+    if (f.type.startsWith('image/')) photos.push({ name: f.name, url: URL.createObjectURL(f) });
+  });
+  ev.target.value = '';
+  renderAlbum();
+});
+$('album-grid').addEventListener('click', (ev) => {
+  const b = ev.target.closest('.remove');
+  if (!b) return;
+  const i = Number(b.dataset.i);
+  URL.revokeObjectURL(photos[i].url);
+  photos.splice(i, 1);
+  renderAlbum();
+});
+
+// ===== 分頁 =====
+document.querySelectorAll('nav button').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('nav button').forEach((x) => x.setAttribute('aria-selected', x === b ? 'true' : 'false'));
+    ['schedule', 'ledger', 'member', 'album'].forEach((t) => { $('tab-' + t).hidden = t !== b.dataset.tab; });
+    document.querySelector('main').scrollTop = 0;
+  });
+});
+
+renderDays();
+renderLedger();
+renderMembers();
+renderAlbum();
+</script>
+</body>
+</html>
