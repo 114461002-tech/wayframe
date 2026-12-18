@@ -59,6 +59,14 @@
   }
   .round-btn.primary { background: var(--lime); color: var(--ink); width: 52px; height: 52px; border-radius: 26px; font-size: 26px; box-shadow: 0 6px 20px rgba(17, 19, 24, 0.10); }
 
+  .spot-cost { font-size: 13px; font-weight: 700; }
+  .cost-box { background: var(--lime-soft); border-radius: 18px; padding: 14px 14px 4px; margin-bottom: 4px; }
+  .cost-box .checks label { background: #fff; }
+  .cost-box .checks label:has(input:checked) { background: var(--ink); }
+  .cost-box input[type=number], .cost-box select { background: #fff; }
+  .hint { font-size: 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.5; }
+  .from { display: inline-block; font-size: 11px; font-weight: 600; background: var(--lime); color: var(--ink); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+
   /* 表單 */
   .card { background: #fff; border-radius: 24px; padding: 18px; box-shadow: 0 6px 20px rgba(17, 19, 24, 0.06); }
   .row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
@@ -335,6 +343,7 @@ function renderDays() {
       card.innerHTML =
         (s.time ? '<span class="spot-time">' + esc(s.time) + '</span>' : '<span class="spot-time none">未定時間</span>') +
         '<span class="spot-name">' + esc(s.name) + '</span>' +
+        (s.entry ? '<span class="spot-cost">' + money(s.entry.amount) + '</span>' : '') +
         (s.tags.length ? '<span class="chips">' + s.tags.map((t) => '<span class="chip">' + esc(t) + '</span>').join('') + '</span>' : '');
       card.addEventListener('click', () => spotDialog(i, j));
       col.appendChild(card);
@@ -378,6 +387,21 @@ function dayDate(i) {
 }
 $('start-date').addEventListener('change', (e) => { startDate = e.target.value; renderDays(); });
 
+// 活動費用欄位（金額、墊付者、分攤者）
+function costHTML(entry) {
+  const payer = entry ? entry.payer : travelers[0];
+  const sharers = entry ? entry.sharers : travelers;
+  return '<div class="cost-box">' +
+    '<div class="row"><label for="sp-cost">活動費用（NT$）</label>' +
+    '<input type="number" id="sp-cost" inputmode="numeric" min="1" step="1" placeholder="沒有費用可留空" value="' + (entry ? entry.amount : '') + '"></div>' +
+    '<div class="row"><label for="sp-payer">墊付者</label><select id="sp-payer">' +
+    travelers.map((p) => '<option' + (p === payer ? ' selected' : '') + '>' + esc(p) + '</option>').join('') + '</select></div>' +
+    '<fieldset><legend>分攤者（平分）</legend><div class="checks" id="sp-sharers">' +
+    travelers.map((p) => '<label><input type="checkbox" value="' + esc(p) + '"' + (sharers.includes(p) ? ' checked' : '') + '> ' + esc(p) + '</label>').join('') +
+    '</div></fieldset>' +
+    '<p class="hint">填了金額，這筆費用會自動記進「記帳」；之後改金額或清空，記帳也會跟著更新。</p></div>';
+}
+
 // 新增（j 為 null）或編輯景點
 function spotDialog(i, j) {
   const dayLabel = 'Day ' + (i + 1) + (dayDate(i) ? ' ' + dayDate(i) : '');
@@ -389,6 +413,7 @@ function spotDialog(i, j) {
     '<fieldset><legend>分類</legend><div class="checks" id="sp-tags">' + tagChecksHTML(cur.tags) + '</div></fieldset>' +
     '<div class="row"><label for="sp-newtag">新增分類標籤</label>' +
     '<div class="inline"><input type="text" id="sp-newtag" placeholder="例如：購物"><button type="button" class="btn secondary" id="sp-addtag">加入</button></div></div>' +
+    costHTML(cur.entry) +
     '<p class="error" id="sp-error" hidden></p>';
 
   openDialog({
@@ -398,12 +423,31 @@ function spotDialog(i, j) {
     focus: 'sp-name',
     onOk: () => {
       const name = $('sp-name').value.trim();
-      const spot = { name, time: $('sp-time').value, tags: checkedTags() };
+      const spot = { name, time: $('sp-time').value, tags: checkedTags(), entry: cur.entry || null };
       if (!name) return showError('請輸入景點名稱');
+      const costRaw = $('sp-cost').value.trim();
+      const amount = Number(costRaw);
+      const payer = $('sp-payer').value;
+      const sharers = [...$('sp-sharers').querySelectorAll('input:checked')].map((c) => c.value);
+      if (costRaw !== '') {
+        if (!(amount > 0)) return showError('活動費用請輸入大於 0 的金額，沒有費用請留空');
+        if (!Number.isInteger(amount)) return showError('活動費用請輸入整數');
+        if (!sharers.length) return showError('請至少選一位分攤者');
+      }
       const dup = days[i].spots.some((s, k) => s.name === name && k !== j);
       const save = () => {
+        // 活動費用自動連到記帳
+        if (costRaw !== '') {
+          if (!spot.entry) { spot.entry = {}; entries.push(spot.entry); }
+          Object.assign(spot.entry, { item: name, amount, payer, sharers, source: 'Day ' + (i + 1) });
+        } else if (spot.entry) {
+          entries.splice(entries.indexOf(spot.entry), 1);
+          spot.entry = null;
+        }
         if (editing) days[i].spots[j] = spot; else days[i].spots.push(spot);
         renderDays();
+        renderEntries();
+        renderMembers();
         closeDialog();
       };
       if (dup) {
@@ -451,7 +495,7 @@ function split(e) {
 
 function detailHTML(e) {
   const s = split(e);
-  let h = '<p><strong>' + esc(e.item) + '</strong>：' + esc(e.payer) + ' 墊付 ' + money(e.amount) + '</p>';
+  let h = '<p><strong>' + esc(e.item) + '</strong>' + fromTag(e) + '：' + esc(e.payer) + ' 墊付 ' + money(e.amount) + '</p>';
   h += '<p class="formula">' + money(e.amount) + ' ÷ ' + s.n + ' 人 = 每人 ' + money(s.base) +
     (s.remainder ? '，餘 ' + money(s.remainder) + ' 由墊付者 ' + esc(e.payer) + ' 負擔' : '') + '</p>';
   e.sharers.forEach((p) => {
@@ -479,13 +523,16 @@ function renderLedger() {
   renderEntries();
 }
 
+function fromTag(e) {
+  return e.source ? ' <span class="from">來自行程 ' + esc(e.source) + '</span>' : '';
+}
 function renderEntries() {
   const rows = $('entry-rows');
   if (!entries.length) {
     rows.innerHTML = '<tr><td colspan="4" style="color:#4b5563">還沒有記錄。</td></tr>';
   } else {
     rows.innerHTML = entries.map((e) =>
-      '<tr><td>' + esc(e.item) + '</td><td>' + esc(e.payer) + '</td><td class="num">' + money(e.amount) +
+      '<tr><td>' + esc(e.item) + fromTag(e) + '</td><td>' + esc(e.payer) + '</td><td class="num">' + money(e.amount) +
       '</td><td>' + e.sharers.map(esc).join('、') + '</td></tr>').join('');
   }
   $('entry-details').innerHTML = entries.map((e) => '<div class="card detail">' + detailHTML(e) + '</div>').join('');
